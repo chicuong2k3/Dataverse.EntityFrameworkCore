@@ -1,0 +1,150 @@
+<h2>Model Configuration + Type System</h2>
+<p class="subtitle">2 phan cuoi can chot truoc khi code</p>
+
+<div class="section">
+  <h3>1. Model Configuration — Fluent API (giu lai + mo rong)</h3>
+  <div class="mockup">
+    <div class="mockup-body">
+<pre style="font-size: 0.75rem; line-height: 1.4;"><code>// Vi du: 1 entity Account day du cac kieu mapping
+public class AccountConfiguration : IEntityTypeConfiguration&lt;Account&gt;
+{
+    public void Configure(EntityTypeBuilder&lt;Account&gt; entity)
+    {
+        // Table -> EntitySet mapping
+        entity.ToTable("account");              // SQL table name (EF convention)
+        entity.ToEntitySet("accounts");         // Dataverse entity set
+
+        // Primary key (always GUID in Dataverse)
+        entity.HasKey(a => a.Id);
+        entity.Property(a => a.Id)
+              .HasColumnName("accountid")
+              .HasValueGenerator&lt;GuidValueGenerator&gt;();
+
+        // Simple field
+        entity.Property(a => a.Name)
+              .HasColumnName("name");
+
+        // Choice/OptionSet
+        entity.Property(a => a.StateCode)
+              .HasColumnName("statecode")
+              .HasConversion&lt;OptionSetConverter&gt;();
+
+        // Lookup (FK to another entity in model)
+        entity.HasOne(a => a.Owner)
+              .WithMany()
+              .HasForeignKey(a => a.OwnerId);
+        entity.Property(a => a.OwnerId)
+              .HasColumnName("_ownerid_value")
+              .HasODataBindPropertyName("ownerid");
+
+        // Lookup (FK to entity NOT in model)
+        entity.Property(a => a.BusinessUnitId)
+              .HasColumnName("_businessunitid_value")
+              .HasODataBindPropertyName("businessunitid")
+              .HasForeignEntitySet("businessunits");
+
+        // Money
+        entity.Property(a => a.Revenue)
+              .HasColumnName("revenue")
+              .HasConversion&lt;MoneyConverter&gt;();
+
+        // Read-only (formatted values, createdon, etc.)
+        entity.Property(a => a.CreatedOn)
+              .HasColumnName("createdon")
+              .IsDataverseReadOnly();
+
+        // Many-to-many
+        entity.HasMany(a => a.Contacts)
+              .WithMany(c => c.Accounts)
+              .UsingDataverseManyToManyRelationship("account_contacts",
+                  left: "accountid", right: "contactid",
+                  navigation: "account_contacts");
+    }
+}</code></pre>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>2. Conventions — auto-infer, giam boilerplate</h3>
+  <table style="width:100%; border-collapse: collapse;">
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>PrimaryKeyConvention</strong></td>
+      <td style="padding:8px;">Property ten <code>Id</code> hoac <code>{Entity}Id</code> -> auto GUID PK, column = lowercase</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>ColumnNamingConvention</strong></td>
+      <td style="padding:8px;">PascalCase .NET -> lowercase Dataverse (Name -> "name", AccountId -> "accountid")</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>EntitySetConvention</strong></td>
+      <td style="padding:8px;">ToTable("account") -> EntitySet = "accounts" (pluralize). Chi khi khac moi can ToEntitySet()</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>LookupConvention</strong></td>
+      <td style="padding:8px;">Property ending with "Id", type GUID -> auto HasODataBind = property name minus "Id"</td>
+    </tr>
+    <tr>
+      <td style="padding:8px;"><strong>ReadOnlyConvention</strong></td>
+      <td style="padding:8px;">"createdon", "modifiedon", "createdby", "modifiedby" etc. -> auto IsDataverseReadOnly</td>
+    </tr>
+  </table>
+</div>
+
+<div class="section">
+  <h3>3. Type System</h3>
+  <div class="mockup">
+    <div class="mockup-body">
+<pre style="font-size: 0.75rem; line-height: 1.4;"><code>// Core interface
+public interface IDataverseValueConverter
+{
+    // Ghi: .NET value -> Dataverse Web API JSON value
+    object? ConvertToDataverseWebApi(object? value);
+
+    // Doc: Fetch XML result -> .NET value
+    object? ConvertFromDataverseResult(string? fetchXmlValue);
+}
+
+// Built-in converters
+OptionSetValueConverter   // int <-> OptionSetValue (value + label)
+EntityReferenceConverter // Guid <-> EntityReference (id + entityType)
+MoneyConverter           // decimal <-> Money (value + currency)
+BooleanConverter         // bool <-> Dataverse boolean (true/false in XML)
+DateOnlyConverter        // DateOnly <-> Dataverse date
+DateTimeConverter        // DateTime <-> Dataverse datetime (UTC)
+
+// User extends for custom types
+public class MyCustomConverter : IDataverseValueConverter { ... }</code></pre>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>4. Những gi minh GIU LAI tu code hien tai</h3>
+  <table style="width:100%; border-collapse: collapse;">
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px; color: green">Keep</td>
+      <td style="padding:8px;">ToEntitySet, HasODataBindPropertyName, HasForeignEntitySet, IsDataverseReadOnly, UsingDataverseManyToManyRelationship</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px; color: green">Keep</td>
+      <td style="padding:8px;">FkOnlyEntryOrderer (topological sort FK dependencies)</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px; color: green">Keep</td>
+      <td style="padding:8px;">ODataBindManyToManyData annotation pattern</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px; color: orange">Refactor</td>
+      <td style="padding:8px;">Rename HasODataBindPropertyName -> HasDataverseBind (shorter, clearer)</td>
+    </tr>
+    <tr>
+      <td style="padding:8px; color: orange">Refactor</td>
+      <td style="padding:8px;">GetCurrentConvertedValueForWrite -> move from EntityExtensions to Types/ namespace</td>
+    </tr>
+  </table>
+</div>
+
+<div class="section">
+  <p>Hai phan nay on khong? Xong la toi viet design doc va chuyen sang implement.</p>
+</div>

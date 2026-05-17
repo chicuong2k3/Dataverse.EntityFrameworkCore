@@ -1,0 +1,162 @@
+<h2>Cau truc Project — "Doc la hieu"</h2>
+<p class="subtitle">Nguyen tac: folder namespace chinh la narrative cua library. Mo solution len la thay duoc flow tu duoi len tren.</p>
+
+<div class="section">
+  <h3>Flow chinh: tu connection -> entity -> query -> save</h3>
+</div>
+
+<div class="split">
+  <div class="mockup">
+    <div class="mockup-header">Cay thu muc</div>
+    <div class="mockup-body">
+<pre style="font-size: 0.7rem; line-height: 1.3;">
+Dataverse.EntityFrameworkCore/
+  |
+  +-- DataverseDbContext.cs          (1) Entry point
+  +-- DataverseDbContextOptions.cs   (1) Config POCO
+  +-- UseDataverseExtensions.cs      (1) DI registration
+  |
+  +-- Auth/                          (2) Xac thuc
+  |   +-- IDataverseTokenProvider.cs
+  |   +-- ClientSecretTokenProvider.cs
+  |   +-- CertificateTokenProvider.cs
+  |   +-- DefaultCredentialProvider.cs
+  |   +-- TokenRefreshHandler.cs
+  |
+  +-- Configuration/                 (3) Map entity
+  |   +-- EntityTypeBuilderExtensions.cs
+  |   |   ToEntitySet(), IsReadOnly()
+  |   +-- PropertyBuilderExtensions.cs
+  |   |   HasODataBind(), HasForeignEntitySet()
+  |   +-- RelationshipBuilderExtensions.cs
+  |   |   ManyToMany, HasOne, WithMany
+  |   +-- Conventions/
+  |       +-- DataverseConvention.cs
+  |       +-- PrimaryKeyConvention.cs
+  |       +-- ColumnNamingConvention.cs
+  |
+  +-- Query/                         (4) Doc du lieu
+  |   +-- IDataverseQueryProvider.cs
+  |   +-- FetchXmlQueryProvider.cs
+  |   +-- FetchXml/
+  |   |   +-- FetchXmlBuilder.cs
+  |   |   +-- Visitors/
+  |   |       +-- WhereVisitor.cs
+  |   |       +-- SelectVisitor.cs
+  |   |       +-- OrderByVisitor.cs
+  |   |       +-- IncludeVisitor.cs
+  |   |       +-- AggregateVisitor.cs
+  |   +-- Materialization/
+  |       +-- EntityMaterializer.cs
+  |       +-- ValueConverter.cs
+  |
+  +-- Save/                          (5) Ghi du lieu
+  |   +-- IDataverseWriteProvider.cs
+  |   +-- ODataWriteProvider.cs
+  |   +-- Batch/
+  |   |   +-- BatchContentBuilder.cs
+  |   |   +-- ChangeSetBuilder.cs
+  |   |   +-- FkDependencySorter.cs
+  |   +-- Serialization/
+  |       +-- JsonEntitySerializer.cs
+  |       +-- ODataBindResolver.cs
+  |
+  +-- Types/                         (6) Kieu du lieu Dataverse
+  |   +-- OptionSetValue.cs
+  |   +-- EntityReference.cs
+  |   +-- Money.cs
+  |   +-- IDataverseValueConverter.cs
+  |   +-- Converters/
+  |       +-- OptionSetConverter.cs
+  |       +-- EntityReferenceConverter.cs
+  |       +-- MoneyConverter.cs
+  |
+  +-- Transport/                     (7) HTTP & Resilience
+      +-- DataverseHttpClientFactory.cs
+      +-- RetryPolicy.cs
+      +-- RateLimitHandler.cs
+      +-- CorrelationIdHandler.cs
+</pre>
+    </div>
+  </div>
+  <div class="mockup">
+    <div class="mockup-header">Narrative — doc tu 1 den 7</div>
+    <div class="mockup-body">
+<pre style="font-size: 0.7rem; line-height: 1.5;">
+(1) DataverseDbContext
+"Toi la DbContext cua ban.
+ Dung UseDataverse() de ket noi."
+
+     |
+     v
+(2) Auth
+"Toi lay token, cache lai,
+ tu dong refresh, gan vao
+ moi HTTP request."
+
+     |
+     v
+(3) Configuration
+"Toi biet Account map vao
+ table 'account', field
+ 'name' la column 'name',
+ FK_Owner la @odata.bind."
+
+     |
+     v
+(4) Query (Read)
+"Toi chuyen LINQ query
+ cua ban thanh FetchXml,
+ gui len Dataverse, roi
+ materialize ket qua
+ thanh entity."
+
+     |
+     v
+(5) Save (Write)
+"Toi nhin ChangeTracker,
+ sap xep FK dependencies,
+ build OData $batch request,
+ gui len Dataverse."
+
+     |
+     v
+(6) Types
+"Toi biet cach convert
+ OptionSetValue, Money,
+ EntityReference giua
+ .NET va Dataverse."
+
+     |
+     v
+(7) Transport
+"Toi xu ly rate limit,
+ retry, correlation ID,
+ timeout. Giup moi request
+ dang tin cay."
+</pre>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>3 nguyen tac to chuc</h3>
+  <table style="width:100%; border-collapse: collapse;">
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>1. Tang nao chi biet tang duoi no</strong></td>
+      <td style="padding:8px;"><code>Query/</code> va <code>Save/</code> deu dung <code>Transport/</code> nhung khong biet ve nhau. <code>DataverseDbContext</code> la noi duy nhat ket noi chung.</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>2. Folder name = namespace</strong></td>
+      <td style="padding:8px;">Mo folder <code>Auth/</code> la biet namespace la <code>Dataverse.EntityFrameworkCore.Auth</code>. Khong can mo file cung biet no lam gi.</td>
+    </tr>
+    <tr>
+      <td style="padding:8px;"><strong>3. Public interface o root, impl o sub-folder</strong></td>
+      <td style="padding:8px;"><code>IDataverseQueryProvider.cs</code> nam ngay trong <code>Query/</code>, implementation nam trong <code>Query/FetchXml/</code>. Interface la contract, sub-folder la chi tiet.</td>
+    </tr>
+  </table>
+</div>
+
+<div class="section">
+  <p>Cau truc nay on khong? Co muon thay doi gi ve cach to chuc khong?</p>
+</div>

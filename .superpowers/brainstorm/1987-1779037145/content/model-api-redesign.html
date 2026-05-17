@@ -1,0 +1,128 @@
+<h2>Thiet ke lai Model Configuration API</h2>
+<p class="subtitle">Muc tieu: giong EF Core chuan nhat co the. Convention lam viec nang, explicit chi khi can.</p>
+
+<div class="section">
+  <h3>So sanh: Hien tai vs Moi</h3>
+  <div class="mockup">
+    <div class="mockup-body">
+<pre style="font-size: 0.73rem; line-height: 1.4;">
+HIEN TAI (verbose, khong giong EF Core)        MOI (convention-driven, toi thieu config)
+============================================    ==========================================
+
+// FK in model                                   // FK in model — KHONG CAN CONFIG GI THEM
+entity.HasOne(a => a.Owner)                      entity.HasOne(a => a.Owner)
+      .WithMany()                                      .WithMany()
+      .HasForeignKey(a => a.OwnerId);                  .HasForeignKey(a => a.OwnerId);
+entity.Property(a => a.OwnerId)                  // Convention tu dong:
+      .HasColumnName("_ownerid_value")           //   column = "_ownerid_value"
+      .HasODataBindPropertyName("ownerid");      //   bind   = "ownerid"
+
+// FK not in model                               // FK not in model — 1 method duy nhat
+entity.Property(a => a.BusinessUnitId)           entity.HasDataverseLookup(
+      .HasColumnName("_businessunitid_value")         a => a.BusinessUnitId,
+      .HasODataBindPropertyName("businessunitid")     "businessunits");
+      .HasForeignEntitySet("businessunits");     // Convention tu dong:
+                                                 //   column = "_businessunitid_value"
+// Read-only                                     //   bind   = "businessunitid"
+entity.Property(a => a.CreatedOn)
+      .HasColumnName("createdon")                // Read-only — convention tu dong
+      .IsDataverseReadOnly();                    entity.Property(a => a.CreatedOn)
+                                                 // "createdon", "modifiedon", "createdby"
+                                                 // "modifiedby", "ownerid" -> auto read-only
+                                                 // Neu can manual override:
+                                                 entity.Property(a => a.CustomField)
+                                                       .IsReadOnly();
+</pre>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>API moi — tong the</h3>
+  <div class="mockup">
+    <div class="mockup-header">Entity configuration voi convention toi da</div>
+    <div class="mockup-body">
+<pre style="font-size: 0.73rem; line-height: 1.4;"><code>public class AccountConfiguration : IEntityTypeConfiguration&lt;Account&gt;
+{
+    public void Configure(EntityTypeBuilder&lt;Account&gt; entity)
+    {
+        // Chi can ToTable — EntitySet tu suy ra = pluralize
+        entity.ToTable("account");
+
+        // PK — convention tu dong: Id = GUID, column = "accountid"
+        entity.HasKey(a => a.Id);
+
+        // Simple field — convention: PascalCase -> lowercase
+        entity.Property(a => a.Name);           // -> "name"
+
+        // Choice — chi can converter
+        entity.Property(a => a.StateCode)
+              .HasConversion&lt;OptionSetConverter&gt;();
+
+        // Money
+        entity.Property(a => a.Revenue)
+              .HasConversion&lt;MoneyConverter&gt;();
+
+        // FK co quan he — convention lam het
+        entity.HasOne(a => a.Owner)
+              .WithMany()
+              .HasForeignKey(a => a.OwnerId);
+
+        // FK KHONG co quan he — 1 method
+        entity.HasDataverseLookup(
+            a => a.BusinessUnitId,
+            entitySet: "businessunits");
+
+        // Many-to-many
+        entity.HasMany(a => a.Contacts)
+              .WithMany(c => c.Accounts)
+              .UsingDataverseRelationship("account_contacts");
+    }
+}</code></pre>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>4 Conventions mac dinh (co the override)</h3>
+  <table style="width:100%; border-collapse: collapse;">
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>1. ColumnNaming</strong></td>
+      <td style="padding:8px;">PascalCase -> lowercase. Name -> "name", RevenueAmount -> "revenueamount"</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>2. LookupColumn</strong></td>
+      <td style="padding:8px;">Neu la FK property -> column = "_<navprop>value" (theo Dataverse convention)</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>3. ODataBind</strong></td>
+      <td style="padding:8px;">FK property -> bind name = navigation property name lowercase</td>
+    </tr>
+    <tr>
+      <td style="padding:8px;"><strong>4. ReadOnlyFields</strong></td>
+      <td style="padding:8px;">"createdon", "modifiedon", "createdby", "modifiedby", "owningbusinessunit", "ownerid" -> auto read-only</td>
+    </tr>
+  </table>
+</div>
+
+<div class="section">
+  <h3>3 phuong thuc extension moi (thay the 4-5 method hien tai)</h3>
+  <table style="width:100%; border-collapse: collapse;">
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><code>.HasDataverseLookup(prop, entitySet)</code></td>
+      <td style="padding:8px;">Gop HasODataBindName + HasForeignEntitySet + column naming vao 1 call. Dung khi FK khong co entity trong model.</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><code>.IsReadOnly()</code></td>
+      <td style="padding:8px;">Thay the IsDataverseReadOnly (ngan hon, ro rang hon)</td>
+    </tr>
+    <tr>
+      <td style="padding:8px;"><code>.UsingDataverseRelationship(name)</code></td>
+      <td style="padding:8px;">Thay the UsingDataverseManyToManyRelationshipEntity (ngan hon, convention tu suy ra left/right FK)</td>
+    </tr>
+  </table>
+</div>
+
+<div class="section">
+  <p>API moi nay co giong EF Core chuan hon khong?</p>
+</div>
