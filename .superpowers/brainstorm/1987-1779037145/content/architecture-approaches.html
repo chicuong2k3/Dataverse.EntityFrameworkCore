@@ -1,0 +1,119 @@
+<h2>3 Phuong An Kien Truc</h2>
+<p class="subtitle">Fetch XML cho Read + OData cho Write. Chon huong di phu hop.</p>
+
+<div class="section">
+  <h3>Tong quan kien truc mong muon</h3>
+  <div class="mockup">
+    <div class="mockup-body">
+<pre style="font-size: 0.8rem; line-height: 1.5;">
+  +---------------------------+     +----------------------------+
+  |     LINQ Query            |     |   SaveChangesAsync()       |
+  |  .Where().Include()...    |     |   Add/Update/Delete         |
+  +------------+--------------+     +-------------+--------------+
+               |                                  |
+               v                                  v
+  +------------+--------------+     +-------------+--------------+
+  |   Fetch XML Translator    |     |   OData $batch Builder     |
+  |   (LINQ expression ->     |     |   (ChangeTracker entries   |
+  |    FetchXml query)        |     |    -> multipart/mixed)     |
+  +------------+--------------+     +-------------+--------------+
+               |                                  |
+               v                                  v
+  +------------+--------------+     +-------------+--------------+
+  |        HTTP Client        |     |        HTTP Client         |
+  |    /api/data/v9.2/...     |     |   /api/data/v9.2/$batch   |
+  +---------------------------+     +----------------------------+
+               |                                  |
+               +----------+  +-------------------+
+                          |  |
+                     +----v--v-----+
+                     |  Dataverse   |
+                     |  Web API     |
+                     +--------------+
+</pre>
+    </div>
+  </div>
+</div>
+
+<div class="options">
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>EF Core Native Provider</h3>
+      <p>Implement day du <code>IDatabaseProvider</code>, <code>IQueryCompiler</code>, custom <code>ISqlExpressionFactory</code> cua EF Core. Library la 1 first-class EF Core provider nhu SqlServer hay Postgres.</p>
+      <div class="pros-cons">
+        <div class="pros">
+          <h4>Pros</h4>
+          <ul>
+            <li>LINQ provider hoan chinh tu EF Core infrastructure</li>
+            <li>Nguoi dung dung DbContext nhu bat ky provider nao khac</li>
+            <li>Tuong thich voi EF Core tooling (migrations, scaffolding)</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <h4>Cons</h4>
+          <ul>
+            <li>EF Core provider API rat phuc tap, it tai lieu</li>
+            <li>Cac khai niem SQL (table, join, transaction) khong map 1:1 voi Dataverse</li>
+            <li>Kho khan khi can ho tro ca Fetch XML lan OData trong cung 1 provider</li>
+            <li>Uoc tinh ~6000-8000 LOC chi rieng infrastructure</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>Interception Layer (Evolution)</h3>
+      <p>Cai tien kien truc hien tai: van extend SqlServer provider nhung intercept query pipeline, tach biet Fetch XML translator, OData write builder thanh cac component rieng.</p>
+      <div class="pros-cons">
+        <div class="pros">
+          <h4>Pros</h4>
+          <ul>
+            <li>It rework nhat, tan dung code hien co</li>
+            <li>Duoc EF Core xac nhan model hop le (SqlServer validation)</li>
+            <li>Iterate nhanh, ra tinh nang som</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <h4>Cons</h4>
+          <ul>
+            <li>Van mang SqlServer dependency (confusing: tai sao Dataverse lai can SQL?)</li>
+            <li>LINQ bi gioi han boi nhung gi SqlServer provider ho tro</li>
+            <li>Khien bao tri: 2 tang provider chong len nhau, kho debug</li>
+            <li>Khien lien ket Fetch XML: SqlServer provider khong hieu Fetch XML concepts</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>Pluggable Adapter + EF Core InMemory (Recommended)</h3>
+      <p><strong>Bo SqlServer.</strong> Dung EF Core InMemory provider cho model building, tu xay dung cac adapter doc lap: <code>IFetchXmlQueryProvider</code> cho Read, <code>IODataWriteProvider</code> cho Write, va <code>ILinqToFetchXmlTranslator</code> cho LINQ.</p>
+      <div class="pros-cons">
+        <div class="pros">
+          <h4>Pros</h4>
+          <ul>
+            <li><strong>Clean separation:</strong> moi protocol (Fetch XML, OData, sau nay co the ElasticSearch...) la 1 plugin doc lap</li>
+            <li>Khong con SQL dependency — kien truc trung thuc voi ban chat Dataverse</li>
+            <li>Unit test tung component doc lap de dang</li>
+            <li>Fetch XML translator duoc thiet ke tu dau cho Dataverse query patterns</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <h4>Cons</h4>
+          <ul>
+            <li>Tu viet LINQ -> Fetch XML translator (khoang ~2000-3000 LOC)</li>
+            <li>Tu viet model validation logic (nhung don gian hon SQL provider validation)</li>
+            <li>Khong dung duoc 1 so EF Core extension built-in cho SqlServer</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

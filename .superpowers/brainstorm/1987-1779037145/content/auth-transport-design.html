@@ -1,0 +1,174 @@
+<h2>Tang Auth & Transport — Thiet ke chi tiet</h2>
+<p class="subtitle">Day la tang dau tien can build. No xong moi toi entity/column mapping.</p>
+
+<div class="section">
+  <h3>Van de hien tai can fix</h3>
+  <table style="width:100%; border-collapse: collapse;">
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px; color: var(--red)">1</td>
+      <td style="padding:8px;">Moi request tao moi <code>ConfidentialClientApplication</code> — khong co token cache -> moi HTTP call deu goi AAD de lay token moi</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px; color: var(--red)">2</td>
+      <td style="padding:8px;">Chi ho tro ClientSecret — thieu certificate auth (enterprise requirement), DefaultAzureCredential (local dev), interactive auth</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px; color: var(--red)">3</td>
+      <td style="padding:8px;">Khong co retry/rate-limit handling — Dataverse Gioi han 4000 requests/5 phut/user, can tu dong retry voi backoff</td>
+    </tr>
+    <tr>
+      <td style="padding:8px; color: var(--red)">4</td>
+      <td style="padding:8px;">Connection string hien tai tra tron giua SqlServer connection string va Dataverse options — kho hieu</td>
+    </tr>
+  </table>
+</div>
+
+<div class="section">
+  <h3>Thiet ke Auth Pipeline</h3>
+  <div class="mockup">
+    <div class="mockup-body">
+<pre style="font-size: 0.75rem; line-height: 1.4;">
+  +------------------+     +------------------+     +------------------+
+  |  ClientSecret    |     |  Certificate     |     |  DefaultAzure    |
+  |  Credential      |     |  Credential      |     |  Credential      |
+  +-------+----------+     +-------+----------+     +-------+----------+
+          |                        |                        |
+          +------------------------+------------------------+
+                                   |
+                                   v
+               +-------------------+-------------------+
+               |   IDataverseTokenProvider              |
+               |   + AcquireTokenAsync()                |
+               |   + Token cached via MSAL (~1h TTL)    |
+               +-------------------+-------------------+
+                                   |
+                                   v
+               +-------------------+-------------------+
+               |   TokenRefreshDelegatingHandler        |
+               |   - Attach Bearer token                |
+               |   - Retry on 401 (token expire edge)   |
+               |   - x-ms-correlation-id per request    |
+               +-------------------+-------------------+
+                                   |
+                                   v
+               +-------------------+-------------------+
+               |   RetryDelegatingHandler               |
+               |   - 429 (rate limit) -> Retry-After    |
+               |   - 5xx -> exponential backoff         |
+               |   - Circuit breaker (optional)         |
+               +-------------------+-------------------+
+                                   |
+                                   v
+               +-------------------+-------------------+
+               |   HttpMessageHandler (inner)           |
+               |   HTTP request to Dataverse API        |
+               +---------------------------------------+
+</pre>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Connection Options (clean, no SQL leak)</h3>
+  <div class="mockup">
+    <div class="mockup-header">UseDataverse configuration</div>
+    <div class="mockup-body">
+<pre style="font-size: 0.75rem; line-height: 1.4;"><code>services.AddDbContext&lt;MyContext&gt;(options => options.UseDataverse(dataverse =>
+{
+    // Required
+    dataverse.ResourceUrl("https://org.crm.dynamics.com");
+
+    // Auth — pick ONE of:
+    dataverse.AuthenticateWith.ClientSecret(
+        clientId: "...",
+        clientSecret: "...",
+        tenantId: "...");
+
+    // OR
+    dataverse.AuthenticateWith.Certificate(
+        clientId: "...",
+        certificate: new X509Certificate2(...),
+        tenantId: "...");
+
+    // OR (local dev)
+    dataverse.AuthenticateWith.DefaultAzureCredential();
+
+    // Optional
+    dataverse.ApiVersion("v9.2");
+    dataverse.RetryPolicy(new DataverseRetryOptions
+    {
+        MaxRetries = 3,
+        BaseDelay = TimeSpan.FromSeconds(2)
+    });
+    dataverse.Timeout(TimeSpan.FromSeconds(30));
+}));</code></pre>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Token Provider — Core interface</h3>
+  <div class="mockup">
+    <div class="mockup-body">
+<pre style="font-size: 0.75rem; line-height: 1.4;"><code>// Each auth method implements this
+public interface IDataverseTokenProvider
+{
+    // MSAL handles caching internally via .WithCache()
+    Task&lt;AuthenticationResult&gt; AcquireTokenAsync(
+        string resourceUrl,
+        CancellationToken ct);
+}
+
+// ClientSecret impl
+internal class ClientSecretTokenProvider : IDataverseTokenProvider
+{
+    private readonly IConfidentialClientApplication _app;  // SINGLETON, has built-in cache
+
+    public ClientSecretTokenProvider(string clientId, string secret, string authority)
+    {
+        _app = ConfidentialClientApplicationBuilder.Create(clientId)
+            .WithClientSecret(secret)
+            .WithAuthority(authority)
+            .WithCache(new TokenCache())  // In-memory, auto-refresh
+            .Build();
+    }
+
+    public async Task&lt;AuthenticationResult&gt; AcquireTokenAsync(string resource, CancellationToken ct)
+    {
+        return await _app.AcquireTokenForClient(new[] { $"{resource}/.default" })
+                         .ExecuteAsync(ct);  // MSAL reuses cached token if valid
+    }
+}</code></pre>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Thu tu implement</h3>
+  <table style="width:100%; border-collapse: collapse;">
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>Step 1</strong></td>
+      <td style="padding:8px;"><code>DataverseConnectionOptions</code> — POCO holding ResourceUrl, auth type, retry config, API version</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>Step 2</strong></td>
+      <td style="padding:8px;"><code>IDataverseTokenProvider</code> + <code>ClientSecretTokenProvider</code> — voi MSAL cache fix</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>Step 3</strong></td>
+      <td style="padding:8px;"><code>TokenRefreshDelegatingHandler</code> + <code>RetryDelegatingHandler</code> — HTTP pipeline</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>Step 4</strong></td>
+      <td style="padding:8px;"><code>UseDataverse()</code> extension — register everything into DI, configure HttpClientFactory</td>
+    </tr>
+    <tr>
+      <td style="padding:8px;"><strong>Step 5</strong></td>
+      <td style="padding:8px;">Integration test — goi Dataverse API that, verify auth works, token reuse, retry on failure</td>
+    </tr>
+  </table>
+</div>
+
+<div class="section">
+  <p>Phan auth nay OK khong? Can dieu chinh hay bo sung gi khong?</p>
+</div>

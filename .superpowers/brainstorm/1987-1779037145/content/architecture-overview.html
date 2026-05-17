@@ -1,0 +1,106 @@
+<h2>Architecture Overview — Pluggable Adapter</h2>
+<p class="subtitle">6 tang, moi tang chi co 1 nhiem vu ro rang</p>
+
+<div class="section">
+  <div class="mockup">
+    <div class="mockup-header">Component Diagram</div>
+    <div class="mockup-body">
+<pre style="font-size: 0.7rem; line-height: 1.4;">
++---------------------------------------------------------------+
+|                     API / Consumer Code                       |
+|  db.Accounts.Where(a => a.State == "active").ToListAsync()    |
+|  db.Add(new Account { ... }); db.SaveChangesAsync();          |
++-------------------------------+-------------------------------+
+                                |
+                                v
++-------------------------------+-------------------------------+
+|              1. DataverseDbContext : DbContext                  |
+|  - Configures model via Fluent API (no DB provider needed)     |
+|  - Overrides SaveChangesAsync -> delegates to IWriteProvider   |
+|  - Intercepts query -> delegates to IQueryProvider             |
+|  - Owns IHttpClientFactory, auth, logging                      |
++-------------------------------+-------------------------------+
+               |                                  |
+               v                                  v
++--------------+---------------+   +-------------+----------------+
+|   2. IQueryProvider (READ)    |   | 3. IWriteProvider (WRITE)    |
+|  + ExecuteAsync(expression)   |   |  + SaveAsync(entries)       |
+|  + FirstAsync, ToListAsync... |   |  + DeleteAsync(entries)     |
++--------------+---------------+   +-------------+----------------+
+       |                                            |
+       v                                            v
++------+----------+               +-------------+----------------+
+| FetchXmlQuery   |               |  ODataWriteProvider           |
+| Provider        |               |  - Builds $batch multipart    |
+| - LINQ expr ->  |               |  - Handles FK @odata.bind     |
+|   FetchXml      |               |  - Handles N:N relationships  |
+| - Materializes  |               |  - Parses error responses     |
+|   entities      |               +-------------------------------+
++-----------------+
+       |
+       v
++------+----------+
+| FetchXmlBuilder |
+| - Expression    |
+|   tree visitor  |
+| - Builds XML    |
+| - Handles:      |
+|   Where,Select, |
+|   OrderBy,Skip, |
+|   Take,Include, |
+|   Any,All,Count |
++-----------------+
+
++---------------------------+   +-------------------------------+
+| 4. Model Configuration    |   | 5. Auth & Transport           |
+| - EntityTypeBuilder ext   |   | - IHttpClientFactory          |
+| - ToEntitySet()           |   | - Token cache (MSAL)          |
+| - HasODataBindName()      |   | - Retry/rate-limit policies   |
+| - HasForeignEntitySet()   |   | - Multipart content builder   |
+| - DataverseValueConverters|   +-------------------------------+
+| - Choice/Options metadata |
++---------------------------+
+       |
+       v
++---------------------------+
+| 6. Type System             |
+| - IDataverseValueConverter |
+| - OptionSetValue           |
+| - EntityReference          |
+| - Money                    |
+| - LookupAttribute          |
++----------------------------+
+</pre>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Key Design Decisions</h3>
+  <table style="width:100%; border-collapse: collapse;">
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>EF Core provider</strong></td>
+      <td style="padding:8px;">Dung InMemory provider (no-op) cho model building. Tat ca query execution bi intercept va route sang Fetch XML.</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>Read path</strong></td>
+      <td style="padding:8px;">LINQ expression tree -> <code>FetchXmlBuilder</code> visitor -> FetchXml string -> HTTP POST -> deserialize -> materialize</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>Write path</strong></td>
+      <td style="padding:8px;">ChangeTracker entries -> <code>ODataWriteProvider</code> -> $batch multipart -> HTTP POST -> parse response</td>
+    </tr>
+    <tr style="border-bottom: 1px solid var(--border)">
+      <td style="padding:8px;"><strong>Read-only fields</strong></td>
+      <td style="padding:8px;">Formatted values (currency, date) duoc doc qua Fetch XML attribute properties, khong can write path</td>
+    </tr>
+    <tr>
+      <td style="padding:8px;"><strong>Expansion point</strong></td>
+      <td style="padding:8px;">Sau nay co the them ElasticSearch provider, OData query alternative, hoac bulk insert qua Dataflow endpoint</td>
+    </tr>
+  </table>
+</div>
+
+<div class="section">
+  <p>Phan nay co on khong? Co thanh phan nao thieu hoac can dieu chinh khong?</p>
+</div>

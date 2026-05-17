@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bash *)",
+      "Bash(Start-Sleep -Seconds 2)",
+      "Bash(Get-Content \"C:\\\\Users\\\\DELL\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\C--Users-DELL-Pictures-Dataverse-EntityFrameworkCore\\\\07ec094b-cd1a-40d2-a6db-e5869eb49d14\\\\tasks\\\\baow5jc37.output\")",
+      "Bash(Get-Content *)"
+    ]
+  }
+}

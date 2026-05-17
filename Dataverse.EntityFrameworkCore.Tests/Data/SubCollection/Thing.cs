@@ -1,0 +1,13 @@
+using Dataverse.EntityFrameworkCore.Tests.Data.SubCollectionWithCascadingDelete;
+
+namespace Dataverse.EntityFrameworkCore.Tests.Data.SubCollection;
+
+[StronglyTypedId(Template.Guid, "guid-efcore")]
+public readonly partial struct ThingId { }
+
+public class Thing
+{
+    public ThingId Id { get; set; }
+    public string? Name { get; set; }
+    public List<ChildThing> Children { get; set; } = [];
+}
