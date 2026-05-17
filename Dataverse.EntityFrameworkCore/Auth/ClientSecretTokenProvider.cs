@@ -28,7 +28,6 @@ internal class ClientSecretTokenProvider : IDataverseTokenProvider
         _app = ConfidentialClientApplicationBuilder.Create(options.ClientId)
             .WithClientSecret(options.ClientSecret)
             .WithAuthority(new Uri($"https://login.microsoftonline.com/{options.TenantId}"))
-            .WithCache(new TokenCache())
             .Build();
     }
 
