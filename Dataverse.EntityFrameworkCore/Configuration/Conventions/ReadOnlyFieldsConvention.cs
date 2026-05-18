@@ -32,7 +32,7 @@ internal class ReadOnlyFieldsConvention : IDataverseConvention
         "owningbusinessunit", "ownerid", "owninguser", "versionnumber"
     };
 
-    public void Apply(IEntityType entityType, ModelBuilder modelBuilder)
+    public void Apply(IMutableEntityType entityType, ModelBuilder modelBuilder)
     {
         var entityBuilder = modelBuilder.Entity(entityType.ClrType);
         foreach (var property in entityType.GetProperties())

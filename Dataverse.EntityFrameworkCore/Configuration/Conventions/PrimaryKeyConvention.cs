@@ -21,7 +21,7 @@ namespace Dataverse.EntityFrameworkCore.Configuration.Conventions;
 /// </remarks>
 internal class PrimaryKeyConvention : IDataverseConvention
 {
-    public void Apply(IEntityType entityType, ModelBuilder modelBuilder)
+    public void Apply(IMutableEntityType entityType, ModelBuilder modelBuilder)
     {
         var entityBuilder = modelBuilder.Entity(entityType.ClrType);
         var pk = entityType.FindPrimaryKey();

@@ -21,7 +21,7 @@ namespace Dataverse.EntityFrameworkCore.Configuration.Conventions;
 /// </remarks>
 internal class LookupConvention : IDataverseConvention
 {
-    public void Apply(IEntityType entityType, ModelBuilder modelBuilder)
+    public void Apply(IMutableEntityType entityType, ModelBuilder modelBuilder)
     {
         var entityBuilder = modelBuilder.Entity(entityType.ClrType);
         foreach (var fk in entityType.GetForeignKeys())

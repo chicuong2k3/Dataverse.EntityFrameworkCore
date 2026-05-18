@@ -52,5 +52,5 @@ internal class DataverseConventionSet
 /// </summary>
 internal interface IDataverseConvention
 {
-    void Apply(IEntityType entityType, ModelBuilder modelBuilder);
+    void Apply(IMutableEntityType entityType, ModelBuilder modelBuilder);
 }
