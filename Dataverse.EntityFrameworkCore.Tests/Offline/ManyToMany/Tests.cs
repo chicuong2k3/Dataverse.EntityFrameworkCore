@@ -6,7 +6,9 @@ public class Tests
     public async Task CreateTest()
     {
         var builder = new DbContextOptionsBuilder<TestDbContext>();
-        builder.UseDataverse(dataverse => dataverse.ResourceUrl("https://fake.api.crm.dynamics.com/"));
+        builder.UseDataverse(dataverse => {
+            dataverse.ResourceUrl = "https://fake.api.crm.dynamics.com/";
+        });
         await using var db = new TestDbContext(builder.Options);
         var account = new Account();
         var cnae = new Cnae();
@@ -63,7 +65,9 @@ public class Tests
     public async Task DeleteTest()
     {
         var builder = new DbContextOptionsBuilder<TestDbContext>();
-        builder.UseDataverse(dataverse => dataverse.ResourceUrl("https://fake.api.crm.dynamics.com/"));
+        builder.UseDataverse(dataverse => {
+            dataverse.ResourceUrl = "https://fake.api.crm.dynamics.com/";
+        });
         await using var db = new TestDbContext(builder.Options);
         var account = new Account();
         var cnae = new Cnae();

@@ -5,7 +5,9 @@ public class Tests
     public void QueryEntityTest()
     {
         var builder = new DbContextOptionsBuilder<TestDbContext>();
-        builder.UseDataverse(dataverse => dataverse.ResourceUrl("https://fake.api.crm.dynamics.com/"));
+        builder.UseDataverse(dataverse => {
+            dataverse.ResourceUrl = "https://fake.api.crm.dynamics.com/";
+        });
         using var db = new TestDbContext(builder.Options);
         var odata = db.Set<Contact>().FromOData().ToODataString();
         odata.Should().Be("contacts?$select=contactid,age,birthdate,firstname");
@@ -15,7 +17,9 @@ public class Tests
     public void MaterializeTest()
     {
         var builder = new DbContextOptionsBuilder<TestDbContext>();
-        builder.UseDataverse(dataverse => dataverse.ResourceUrl("https://fake.api.crm.dynamics.com/"));
+        builder.UseDataverse(dataverse => {
+            dataverse.ResourceUrl = "https://fake.api.crm.dynamics.com/";
+        });
         using var db = new TestDbContext(builder.Options);
         var contacts = db.Set<Contact>().MaterializeODataResult("""
             {

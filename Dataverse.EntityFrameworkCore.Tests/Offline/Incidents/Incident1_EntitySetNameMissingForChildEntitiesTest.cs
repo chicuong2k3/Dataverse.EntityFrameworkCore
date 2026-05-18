@@ -5,7 +5,9 @@ public class Incident1_EntitySetNameMissingForChildEntitiesTest
     public async Task CheckProblemTest()
     {
         var builder = new DbContextOptionsBuilder<TestDbContext>();
-        builder.UseDataverse(dataverse => dataverse.ResourceUrl("https://fake.api.crm.dynamics.com/"));
+        builder.UseDataverse(dataverse => {
+            dataverse.ResourceUrl = "https://fake.api.crm.dynamics.com/";
+        });
         await using var db = new TestDbContext(builder.Options);
         var childEntity = new ChildEntity();
         db.Add(childEntity);
