@@ -121,12 +121,12 @@ public static class RelationshipBuilderExtensions
     /// Returns <c>true</c> if this entity type is a join entity created by
     /// <see cref="UsingDataverseRelationship{TRelatedEntity, TEntity}"/>.
     /// </summary>
-    internal static bool IsManyToManyJoinEntity(this IEntityType entityType)
+    internal static bool IsManyToManyJoinEntity(this IMutableEntityType entityType)
         => entityType.FindAnnotation("ManyToManyEntityData") != null;
 
     /// <summary>
     /// Returns the many-to-many metadata for this join entity, or <c>null</c> if it is not one.
     /// </summary>
-    internal static ManyToManyEntityData? GetManyToManyEntityData(this IEntityType entityType)
+    internal static ManyToManyEntityData? GetManyToManyEntityData(this IMutableEntityType entityType)
         => entityType.FindAnnotation("ManyToManyEntityData")?.Value as ManyToManyEntityData;
 }
