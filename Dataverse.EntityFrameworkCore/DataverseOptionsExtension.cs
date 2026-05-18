@@ -1,124 +1,109 @@
+using Dataverse.EntityFrameworkCore.Auth;
+using Dataverse.EntityFrameworkCore.Transport;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Dataverse.EntityFrameworkCore;
 
+/// <summary>
+/// EF Core options extension that wires Dataverse-specific services
+/// into the EF internal service provider.
+/// </summary>
+/// <remarks>
+/// Created by <see cref="UseDataverseExtensions.UseDataverse"/> and
+/// stored in <see cref="Microsoft.EntityFrameworkCore.DbContextOptions"/>.
+/// When EF builds its internal service provider, it calls
+/// <see cref="ApplyServices"/> to register:
+/// <list type="bullet">
+/// <item><see cref="DataverseConnectionOptions"/> — singleton, the connection config.</item>
+/// <item><see cref="IDataverseTokenProvider"/> — singleton, token acquisition.</item>
+/// <item><see cref="IHttpClientFactory"/> — singleton, creates HttpClient with handler pipeline.</item>
+/// </list>
+/// </remarks>
 public class DataverseOptionsExtension : IDbContextOptionsExtension
 {
-    public int? CommandTimeout { get; private set; }
-    public TimeSpan? HttpRequestTimeout { get; private set; }
-    public string? ClientId { get; private set; }
-    public string? ClientSecret { get; private set; }
-    public string? ResourceUrl { get; private set; }
-    public string? Host => ResourceUrl?.Replace("https://", "").Replace("/", "");
-    public string? Authority { get; private set; }
+    /// <summary>
+    /// The validated connection options provided by the consumer.
+    /// </summary>
+    public DataverseConnectionOptions ConnectionOptions { get; }
 
-    internal string? HttpClientName => $"Dataverse.EntityFrameworkCore|{ResourceUrl}";
-
-    public DataverseOptionsExtension()
+    /// <summary>
+    /// Creates a new extension from user-provided options.
+    /// </summary>
+    public DataverseOptionsExtension(DataverseConnectionOptions options)
     {
-        
+        ConnectionOptions = options;
     }
 
+    /// <summary>
+    /// Copy constructor used by EF Core when cloning options.
+    /// </summary>
     public DataverseOptionsExtension(DataverseOptionsExtension copyFrom)
     {
-        ClientId = copyFrom.ClientId;
-        ClientSecret = copyFrom.ClientSecret;
-        ResourceUrl = copyFrom.ResourceUrl;
-        Authority = copyFrom.Authority;
+        ConnectionOptions = copyFrom.ConnectionOptions;
     }
 
+    /// <inheritdoc />
     public DbContextOptionsExtensionInfo Info => new ExtensionInfo(this);
 
-    public DataverseOptionsExtension WithClientId(string clientId)
-    {
-        var clone = Clone();
-        clone.ClientId = clientId;
-        return clone;
-    }
-
-    public DataverseOptionsExtension WithClientSecret(string clientSecret)
-    {
-        var clone = Clone();
-        clone.ClientSecret = clientSecret;
-        return clone;
-    }
-
-    public DataverseOptionsExtension WithResourceUrl(string resourceUrl)
-    {
-        var clone = Clone();
-        clone.ResourceUrl = resourceUrl;
-        return clone;
-    }
-
-    public DataverseOptionsExtension WithAuthority(string authority)
-    {
-        var clone = Clone();
-        clone.Authority = authority;
-        return clone;
-    }
-
-    public DataverseOptionsExtension WithCommandTimeout(int commandTimeout)
-    {
-        var clone = Clone();
-        clone.CommandTimeout = commandTimeout;
-        return clone;
-    }
-
-    public DataverseOptionsExtension WithHttpRequestTimeout(TimeSpan httpRequestTimeout)
-    {
-        var clone = Clone();
-        clone.HttpRequestTimeout = httpRequestTimeout;
-        return clone;
-    }
-
-    private DataverseOptionsExtension Clone()
-    {
-        return new DataverseOptionsExtension(this);
-    }
-    
+    /// <summary>
+    /// Registers Dataverse services into the EF internal service collection.
+    /// Called once when the DbContext's internal service provider is built.
+    /// </summary>
     public void ApplyServices(IServiceCollection services)
     {
-        services.AddHttpClient(HttpClientName!, client =>
+        services.AddSingleton(ConnectionOptions);
+
+        // Register token provider based on auth method.
+        // Only ClientSecret is implemented at this stage.
+        services.AddSingleton<IDataverseTokenProvider>(sp =>
         {
-            client.BaseAddress = new Uri($"{ResourceUrl}{Consts.ApiDataPath}");
-            if (HttpRequestTimeout.HasValue)
+            return ConnectionOptions.AuthMethod switch
             {
-                client.Timeout = HttpRequestTimeout.Value;
-            }
-            
-        }).AddHttpMessageHandler(sp => new DynamicsAuthorizationMessageHandler(this));
+                DataverseAuthMethod.ClientSecret => new ClientSecretTokenProvider(ConnectionOptions),
+                _ => throw new NotSupportedException($"Auth method {ConnectionOptions.AuthMethod} not yet implemented.")
+            };
+        });
+
+        // Register HTTP client factory that builds the handler pipeline
+        services.AddSingleton<IHttpClientFactory>(sp =>
+        {
+            var tokenProvider = sp.GetRequiredService<IDataverseTokenProvider>();
+            return new DataverseHttpClientFactory(ConnectionOptions, tokenProvider);
+        });
     }
 
+    /// <inheritdoc />
     public void Validate(IDbContextOptions options)
     {
-        // No validation needed
+        ConnectionOptions.Validate();
     }
 
-    class ExtensionInfo(IDbContextOptionsExtension extension) : DbContextOptionsExtensionInfo(extension)
+    private DataverseOptionsExtension Clone() => new(this);
+
+    private sealed class ExtensionInfo : DbContextOptionsExtensionInfo
     {
-        private new DataverseOptionsExtension Extension
-         => (DataverseOptionsExtension)base.Extension;
+        private new DataverseOptionsExtension Extension => (DataverseOptionsExtension)base.Extension;
+
+        public ExtensionInfo(DataverseOptionsExtension extension) : base(extension) { }
 
         public override bool IsDatabaseProvider => false;
-
-        public override string LogFragment => "Dataverse log fragment";
+        public override string LogFragment => $"Dataverse: {Extension.ConnectionOptions.ResourceUrl}";
 
         public override int GetServiceProviderHashCode()
         {
-            var hashCode = new HashCode();
-            hashCode.Add(Extension.ClientId);
-            hashCode.Add(Extension.ClientSecret);
-            hashCode.Add(Extension.ResourceUrl);
-            hashCode.Add(Extension.Authority);
-            return hashCode.ToHashCode();
+            var hc = new HashCode();
+            hc.Add(Extension.ConnectionOptions.ResourceUrl);
+            hc.Add(Extension.ConnectionOptions.ClientId);
+            return hc.ToHashCode();
         }
 
         public override void PopulateDebugInfo(IDictionary<string, string> debugInfo)
         {
-            debugInfo["Dataverse"] = "1";
+            debugInfo["Dataverse:ResourceUrl"] = Extension.ConnectionOptions.ResourceUrl;
         }
-        public override bool ShouldUseSameServiceProvider(DbContextOptionsExtensionInfo other) => other is ExtensionInfo;
+
+        public override bool ShouldUseSameServiceProvider(DbContextOptionsExtensionInfo other)
+            => other is ExtensionInfo;
     }
 }
-

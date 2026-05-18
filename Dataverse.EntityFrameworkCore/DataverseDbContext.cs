@@ -400,10 +400,9 @@ public class DataverseDbContext(DbContextOptions options) : DbContext(options)
 
     public HttpClient CreateHttpClient()
     {
-        var extension = options.FindExtension<DataverseOptionsExtension>() ?? throw new InvalidOperationException("DataverseDbContextOptionsBuilder not used. Are you using 'UseSqlServer' instead of 'UseDataverse'?");
-        var httpClientFactory = this.GetService<IHttpClientFactory>();
-        var httpClient = httpClientFactory!.CreateClient(extension.HttpClientName!);
-        return httpClient;
+        var factory = this.GetService<IHttpClientFactory>();
+        var connectOptions = this.GetService<DataverseConnectionOptions>();
+        return factory.CreateClient(connectOptions.ResourceUrl);
     }
 }
 
