@@ -34,7 +34,7 @@ public static class EntityTypeBuilderExtensions
     /// The value from <see cref="ToEntitySet"/> if set, otherwise the table name
     /// pluralized by appending <c>"s"</c> (unless the name already ends in <c>s</c>).
     /// </returns>
-    internal static string GetEntitySetName(this IEntityType entityType)
+    internal static string GetEntitySetName(this IReadOnlyEntityType entityType)
     {
         var entitySetName = entityType.FindAnnotation("entitySetName")?.Value?.ToString();
         if (entitySetName is not null) return entitySetName;

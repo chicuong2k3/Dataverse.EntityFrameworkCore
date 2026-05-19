@@ -8,6 +8,9 @@ public class Tests
         var builder = new DbContextOptionsBuilder<TestDbContext>();
         builder.UseDataverse(dataverse => {
             dataverse.ResourceUrl = "https://fake.api.crm.dynamics.com/";
+            dataverse.ClientId = "fake-client-id";
+            dataverse.ClientSecret = "fake-secret";
+            dataverse.TenantId = "fake-tenant-id";
         });
         await using var db = new TestDbContext(builder.Options);
         var account = new Account();
@@ -67,6 +70,9 @@ public class Tests
         var builder = new DbContextOptionsBuilder<TestDbContext>();
         builder.UseDataverse(dataverse => {
             dataverse.ResourceUrl = "https://fake.api.crm.dynamics.com/";
+            dataverse.ClientId = "fake-client-id";
+            dataverse.ClientSecret = "fake-secret";
+            dataverse.TenantId = "fake-tenant-id";
         });
         await using var db = new TestDbContext(builder.Options);
         var account = new Account();
