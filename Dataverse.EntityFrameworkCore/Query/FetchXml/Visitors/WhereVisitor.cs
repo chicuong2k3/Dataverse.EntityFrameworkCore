@@ -70,8 +70,15 @@ internal class WhereVisitor : ExpressionVisitor
                 var attributeName = GetAttributeName(member);
                 _filters.Add($"<condition attribute='{attributeName}' operator='like' value='%{EscapeXml(value)}%' />");
             }
+            return node;
         }
-        return node;
+        if (node.Method.Name == "Where" && node.Arguments.Count >= 2)
+        {
+            Visit(node.Arguments[1]);
+        }
+        // Traverse into arguments for all method calls so predicates inside
+        // Queryable.Where / Queryable.OrderBy chain are reached.
+        return base.VisitMethodCall(node);
     }
 
     private string GetAttributeName(string propertyName)
@@ -89,6 +96,10 @@ internal class WhereVisitor : ExpressionVisitor
             return me2.Member.Name;
         if (expr is UnaryExpression ue2 && ue2.NodeType == ExpressionType.Convert && ue2.Operand is MemberExpression me3)
             return me3.Member.Name;
+        if (expr is UnaryExpression ue3 && ue3.NodeType == ExpressionType.Quote && ue3.Operand is LambdaExpression lambda)
+            return ExtractMember(lambda.Body);
+        if (expr is LambdaExpression le)
+            return ExtractMember(le.Body);
         return null;
     }
 
