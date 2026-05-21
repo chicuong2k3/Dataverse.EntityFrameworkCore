@@ -1,3 +1,5 @@
+using System.Net.Http.Headers;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Dataverse.EntityFrameworkCore.Save;
@@ -25,5 +27,17 @@ public class DataverseDbContext(DbContextOptions options) : DbContext(options)
         var factory = this.GetService<IHttpClientFactory>();
         var connectOptions = this.GetService<DataverseConnectionOptions>();
         return factory.CreateClient(connectOptions.ResourceUrl);
+    }
+
+    internal async Task<string> ExecuteFetchXmlAsync(string entitySet, string fetchXml, CancellationToken cancellationToken = default)
+    {
+        using var httpClient = CreateHttpClient();
+        var content = new StringContent(fetchXml, Encoding.UTF8, new MediaTypeHeaderValue("application/xml"));
+        var response = await httpClient.PostAsync(
+            $"{entitySet}?fetchXml={Uri.EscapeDataString(fetchXml)}",
+            content,
+            cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync(cancellationToken);
     }
 }

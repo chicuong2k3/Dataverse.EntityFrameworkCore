@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
+using System.Xml.Linq;
 
 namespace Dataverse.EntityFrameworkCore;
 
@@ -58,19 +59,39 @@ public static class DataverseDbSetExtensions {
         var dbContext = set.GetService<ICurrentDbContext>().Context;
         var entityType = dbContext.Model.FindEntityType(typeof(TEntity))!;
         var tableName = entityType.GetTableName();
-        if(expression.Body is not MemberExpression memberExpression)
+
+        if (expression.Body is not MemberExpression memberExpression)
         {
-            // Then it is some kind of unary
             memberExpression = ((expression.Body as UnaryExpression)!.Operand as MemberExpression)!;
         }
         var memberInfo = memberExpression.Member;
         var columnName = entityType.FindProperty(memberInfo)!.GetColumnName();
 
-        return await dbContext.Database.SqlQuery<ChoiceOption>($"""
-            SELECT choicevalue Value, choicename Name
-            FROM choicelabels
-            WHERE tablename = {tableName} AND columnname = {columnName}
-            """).ToArrayAsync();
+        var fetchXml = $"""
+            <fetch mapping='logical'>
+              <entity name='choicelabels'>
+                <attribute name='choicevalue' />
+                <attribute name='choicename' />
+                <filter type='and'>
+                  <condition attribute='tablename' operator='eq' value='{tableName}' />
+                  <condition attribute='columnname' operator='eq' value='{columnName}' />
+                </filter>
+              </entity>
+            </fetch>
+            """;
+
+        var dataverseDb = dbContext as DataverseDbContext
+            ?? throw new InvalidOperationException("DbContext must be a DataverseDbContext.");
+        var resultXml = await dataverseDb.ExecuteFetchXmlAsync("choicelabels", fetchXml);
+
+        var doc = XDocument.Parse(resultXml);
+        return doc.Descendants("row")
+            .Select(row => new ChoiceOption
+            {
+                Value = int.Parse(row.Attribute("choicevalue")!.Value),
+                Name = row.Attribute("choicename")!.Value
+            })
+            .ToArray();
     }
 
 }
