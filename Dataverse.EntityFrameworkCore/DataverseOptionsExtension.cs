@@ -55,12 +55,14 @@ public class DataverseOptionsExtension : IDbContextOptionsExtension
         services.AddSingleton(ConnectionOptions);
 
         // Register token provider based on auth method.
-        // Only ClientSecret is implemented at this stage.
+        // All three providers are fully implemented: ClientSecret, Certificate, and DefaultAzureCredential.
         services.AddSingleton<IDataverseTokenProvider>(sp =>
         {
             return ConnectionOptions.AuthMethod switch
             {
                 DataverseAuthMethod.ClientSecret => new ClientSecretTokenProvider(ConnectionOptions),
+                DataverseAuthMethod.Certificate => new CertificateTokenProvider(ConnectionOptions),
+                DataverseAuthMethod.DefaultAzureCredential => new DefaultCredentialTokenProvider(ConnectionOptions),
                 _ => throw new NotSupportedException($"Auth method {ConnectionOptions.AuthMethod} not yet implemented.")
             };
         });

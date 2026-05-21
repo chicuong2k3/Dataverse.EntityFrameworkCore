@@ -62,8 +62,7 @@ public class DataverseConnectionOptions
     /// The authentication mechanism used to obtain tokens.
     /// </summary>
     /// <remarks>
-    /// Currently only <see cref="DataverseAuthMethod.ClientSecret"/> is implemented.
-    /// Certificate and DefaultAzureCredential will be added in a future release.
+    /// All three methods are fully implemented: ClientSecret, Certificate, and DefaultAzureCredential.
     /// </remarks>
     public DataverseAuthMethod AuthMethod { get; set; } = DataverseAuthMethod.ClientSecret;
 
@@ -126,10 +125,31 @@ public class DataverseConnectionOptions
     {
         if (string.IsNullOrWhiteSpace(ResourceUrl))
             throw new InvalidOperationException("ResourceUrl is required.");
-        if (AuthMethod == DataverseAuthMethod.ClientSecret)
+
+        switch (AuthMethod)
         {
-            if (string.IsNullOrWhiteSpace(ClientId) || string.IsNullOrWhiteSpace(ClientSecret) || string.IsNullOrWhiteSpace(TenantId))
-                throw new InvalidOperationException("ClientId, ClientSecret, and TenantId are required for ClientSecret authentication.");
+            case DataverseAuthMethod.ClientSecret:
+                if (string.IsNullOrWhiteSpace(ClientId)
+                    || string.IsNullOrWhiteSpace(ClientSecret)
+                    || string.IsNullOrWhiteSpace(TenantId))
+                    throw new InvalidOperationException(
+                        "ClientId, ClientSecret, and TenantId are required for ClientSecret authentication.");
+                break;
+
+            case DataverseAuthMethod.Certificate:
+                if (string.IsNullOrWhiteSpace(ClientId)
+                    || string.IsNullOrWhiteSpace(TenantId)
+                    || string.IsNullOrWhiteSpace(CertificateThumbprint))
+                    throw new InvalidOperationException(
+                        "ClientId, TenantId, and CertificateThumbprint are required for Certificate authentication.");
+                break;
+
+            case DataverseAuthMethod.DefaultAzureCredential:
+                // Only ResourceUrl is required — no other fields mandatory.
+                break;
+
+            default:
+                throw new NotSupportedException($"Auth method {AuthMethod} is not supported.");
         }
     }
 }
