@@ -45,6 +45,12 @@ public class AuthTests
     private const string TenantId = "your-tenant-id";
 
     /// <summary>
+    /// X.509 certificate thumbprint for the Azure AD application.
+    /// Used with <see cref="DataverseAuthMethod.Certificate"/>.
+    /// </summary>
+    private const string CertificateThumbprint = "your-certificate-thumbprint";
+
+    /// <summary>
     /// Verifies that <see cref="ClientSecretTokenProvider"/> successfully acquires
     /// a non-empty access token from Azure AD for the configured Dataverse resource.
     /// </summary>
@@ -93,5 +99,49 @@ public class AuthTests
 
         // MSAL in-memory cache should return the same token if not expired
         result1.AccessToken.Should().Be(result2.AccessToken);
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="CertificateTokenProvider"/> successfully acquires
+    /// a non-empty access token from Azure AD using an X.509 certificate from the
+    /// CurrentUser/My certificate store.
+    /// </summary>
+    [Fact]
+    public async Task CertificateTokenProvider_AcquiresToken()
+    {
+        var options = new DataverseConnectionOptions
+        {
+            ResourceUrl = ResourceUrl,
+            ClientId = ClientId,
+            TenantId = TenantId,
+            CertificateThumbprint = CertificateThumbprint,
+            AuthMethod = DataverseAuthMethod.Certificate
+        };
+
+        var provider = new CertificateTokenProvider(options);
+        var result = await provider.AcquireTokenAsync(ResourceUrl, CancellationToken.None);
+
+        result.Should().NotBeNull();
+        result.AccessToken.Should().NotBeNullOrEmpty();
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="DefaultCredentialTokenProvider"/> successfully acquires
+    /// a non-empty access token using the Azure Identity <c>DefaultAzureCredential</c> chain.
+    /// </summary>
+    [Fact]
+    public async Task DefaultCredentialTokenProvider_AcquiresToken()
+    {
+        var options = new DataverseConnectionOptions
+        {
+            ResourceUrl = ResourceUrl,
+            AuthMethod = DataverseAuthMethod.DefaultAzureCredential
+        };
+
+        var provider = new DefaultCredentialTokenProvider(options);
+        var result = await provider.AcquireTokenAsync(ResourceUrl, CancellationToken.None);
+
+        result.Should().NotBeNull();
+        result.AccessToken.Should().NotBeNullOrEmpty();
     }
 }
