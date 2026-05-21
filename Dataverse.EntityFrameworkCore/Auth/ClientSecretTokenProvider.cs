@@ -32,9 +32,10 @@ internal class ClientSecretTokenProvider : IDataverseTokenProvider
     }
 
     /// <inheritdoc />
-    public async Task<AuthenticationResult> AcquireTokenAsync(string resourceUrl, CancellationToken cancellationToken)
+    public async Task<TokenResult> AcquireTokenAsync(string resourceUrl, CancellationToken cancellationToken)
     {
-        return await _app.AcquireTokenForClient(new[] { $"{resourceUrl}/.default" })
+        var result = await _app.AcquireTokenForClient(new[] { $"{resourceUrl}/.default" })
                          .ExecuteAsync(cancellationToken);
+        return new TokenResult(result.AccessToken, result.ExpiresOn);
     }
 }

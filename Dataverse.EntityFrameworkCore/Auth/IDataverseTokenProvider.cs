@@ -1,5 +1,3 @@
-using Microsoft.Identity.Client;
-
 namespace Dataverse.EntityFrameworkCore.Auth;
 
 /// <summary>
@@ -30,9 +28,9 @@ public interface IDataverseTokenProvider
     /// </param>
     /// <param name="cancellationToken">Cancellation token for the token request.</param>
     /// <returns>
-    /// An <see cref="AuthenticationResult"/> containing the access token, expiration,
+    /// A <see cref="TokenResult"/> containing the access token, expiration,
     /// and associated metadata. MSAL's in-memory cache will reuse this result
     /// until the token approaches expiration.
     /// </returns>
-    Task<AuthenticationResult> AcquireTokenAsync(string resourceUrl, CancellationToken cancellationToken);
+    Task<TokenResult> AcquireTokenAsync(string resourceUrl, CancellationToken cancellationToken);
 }
