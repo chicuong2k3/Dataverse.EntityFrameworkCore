@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Dataverse.EntityFrameworkCore.Query.FetchXml;
+using Dataverse.EntityFrameworkCore.Query.Materialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -35,6 +36,61 @@ public class FetchXmlBuilderTests
         {
             modelBuilder.Entity<TestEntity>(e => e.ToTable("tests"));
             modelBuilder.Entity<ConfiguredEntity>(e => e.ToTable("cfgs"));
+        }
+    }
+
+    private class ParentEntity
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
+        public List<ChildEntity> Children { get; set; } = new();
+    }
+
+    private class ChildEntity
+    {
+        public Guid Id { get; set; }
+        public string Title { get; set; } = "";
+        public Guid ParentId { get; set; }
+        public ParentEntity? Parent { get; set; }
+    }
+
+    private class Grandparent
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
+        public List<ParentEntity> Parents { get; set; } = new();
+    }
+
+    private class ParentChildTestContext : DbContext
+    {
+        public DbSet<ParentEntity> Parents => Set<ParentEntity>();
+        public DbSet<ChildEntity> Children => Set<ChildEntity>();
+        public DbSet<Grandparent> Grandparents => Set<Grandparent>();
+
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        {
+            optionsBuilder.UseInMemoryDatabase(Guid.NewGuid().ToString());
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<ParentEntity>(e =>
+            {
+                e.ToTable("parents");
+                e.HasKey(x => x.Id);
+                e.HasMany(x => x.Children).WithOne(x => x.Parent).HasForeignKey(x => x.ParentId);
+            });
+            modelBuilder.Entity<ChildEntity>(e =>
+            {
+                e.ToTable("children");
+                e.HasKey(x => x.Id);
+            });
+            modelBuilder.Entity<Grandparent>(e =>
+            {
+                e.ToTable("grandparents");
+                e.HasKey(x => x.Id);
+                e.HasMany(x => x.Parents).WithOne().HasForeignKey(x => x.Id);
+            });
         }
     }
 
@@ -264,5 +320,40 @@ public class FetchXmlBuilderTests
         xml.Should().EndWith("</fetch>" + Environment.NewLine);
         xml.Should().Contain("</entity>");
         xml.Should().Contain("</filter>");
+    }
+
+    [Fact]
+    public void BuildFromQueryable_WithInclude_GeneratesLinkEntity()
+    {
+        using var db = new ParentChildTestContext();
+        var query = db.Parents.Include(e => e.Children);
+
+        var builder = new FetchXmlBuilder();
+        var xml = builder.BuildFromQueryable(query, "parents", db.Model);
+
+        xml.Should().Contain("<link-entity");
+        xml.Should().Contain("alias='children'");
+    }
+
+    [Fact]
+    public void BuildFromQueryable_WithThenInclude_GeneratesNestedLinkEntity()
+    {
+        using var db = new ParentChildTestContext();
+        var query = db.Grandparents.Include(e => e.Parents).ThenInclude(p => p.Children);
+
+        var builder = new FetchXmlBuilder();
+        var xml = builder.BuildFromQueryable(query, "grandparents", db.Model);
+
+        xml.Should().Contain("<link-entity");
+        var linkCount = xml.Split("<link-entity").Length - 1;
+        linkCount.Should().Be(2, "ThenInclude should generate a nested link-entity");
+    }
+
+    [Fact]
+    public void ParseAggregateResult_ParsesCount()
+    {
+        var xml = @"<resultset mapping='logical'><result><count>42</count></result></resultset>";
+        var result = EntityMaterializer.ParseAggregateResult<int>(xml, "count");
+        result.Should().Be(42);
     }
 }

@@ -22,6 +22,10 @@ internal class IncludeVisitor : ExpressionVisitor
 
     protected override Expression VisitMethodCall(MethodCallExpression node)
     {
+        // Recurse into source first so inner Include is processed before outer ThenInclude
+        if (node.Arguments.Count >= 1)
+            Visit(node.Arguments[0]);
+
         if (node.Method.Name == "Include" && node.Arguments.Count >= 2)
         {
             VisitInclude(node, isThenInclude: false);
@@ -31,10 +35,6 @@ internal class IncludeVisitor : ExpressionVisitor
             VisitInclude(node, isThenInclude: true);
         }
 
-        // Continue walking into the source queryable
-        if (node.Arguments.Count >= 1)
-            Visit(node.Arguments[0]);
-
         return node;
     }
 
@@ -43,10 +43,15 @@ internal class IncludeVisitor : ExpressionVisitor
         var memberName = WhereVisitor.ExtractMember(node.Arguments[1]);
         if (memberName is null) return;
 
+        // Find the parent node for ThenInclude: use stack if available, otherwise find deepest node in tree
+        IncludeNode? parentNode = null;
+        if (isThenInclude)
+            parentNode = _stack.Count > 0 ? _stack.Peek() : GetDeepestNode();
+
         IEntityType currentEntityType;
-        if (isThenInclude && _stack.Count > 0)
+        if (parentNode is not null)
         {
-            currentEntityType = _model.FindEntityType(_stack.Peek().EntityType)
+            currentEntityType = _model.FindEntityType(parentNode.EntityType)
                 ?? _rootEntityType;
         }
         else
@@ -62,7 +67,7 @@ internal class IncludeVisitor : ExpressionVisitor
         var fromAttr = fk.Properties[0].GetColumnName();
         var toAttr = fk.PrincipalKey.Properties[0].GetColumnName();
 
-        var alias = BuildAlias(memberName, isThenInclude);
+        var alias = BuildAlias(memberName, parentNode);
 
         var node_ = new IncludeNode
         {
@@ -75,9 +80,9 @@ internal class IncludeVisitor : ExpressionVisitor
             IsCollection = navigation.IsCollection
         };
 
-        if (isThenInclude && _stack.Count > 0)
+        if (parentNode is not null)
         {
-            _stack.Peek().Children.Add(node_);
+            parentNode.Children.Add(node_);
         }
         else
         {
@@ -89,10 +94,19 @@ internal class IncludeVisitor : ExpressionVisitor
         _stack.Pop();
     }
 
-    private string BuildAlias(string memberName, bool isThenInclude)
+    private IncludeNode? GetDeepestNode()
     {
-        if (isThenInclude && _stack.Count > 0)
-            return $"{_stack.Peek().Alias}.{char.ToLowerInvariant(memberName[0]) + memberName[1..]}";
+        if (_roots.Count == 0) return null;
+        var node = _roots[^1];
+        while (node.Children.Count > 0)
+            node = node.Children[^1];
+        return node;
+    }
+
+    private static string BuildAlias(string memberName, IncludeNode? parent)
+    {
+        if (parent is not null)
+            return $"{parent.Alias}.{char.ToLowerInvariant(memberName[0]) + memberName[1..]}";
         return char.ToLowerInvariant(memberName[0]) + memberName[1..];
     }
 }
