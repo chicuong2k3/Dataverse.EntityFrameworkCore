@@ -11,7 +11,12 @@ public class Incident2_EntityAddSequenceMatters_StronglyIdTest
     public async Task CheckProblemTest()
     {
         var builder = new DbContextOptionsBuilder<TestDbContext>();
-        builder.UseDataverse(dataverse => dataverse.ResourceUrl("https://fake.api.crm.dynamics.com/"));
+        builder.UseDataverse(dataverse => {
+            dataverse.ResourceUrl = "https://fake.api.crm.dynamics.com/";
+            dataverse.ClientId = "fake-client-id";
+            dataverse.ClientSecret = "fake-secret";
+            dataverse.TenantId = "fake-tenant-id";
+        });
         await using var db = new TestDbContext(builder.Options);
         db.Entities1.Add(new());
         db.Entities2.Add(new());
