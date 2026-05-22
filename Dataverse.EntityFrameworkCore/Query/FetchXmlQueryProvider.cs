@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using Dataverse.EntityFrameworkCore.Configuration;
 using Dataverse.EntityFrameworkCore.Query.FetchXml;
+using Dataverse.EntityFrameworkCore.Query.FetchXml.Visitors;
 using Dataverse.EntityFrameworkCore.Query.Materialization;
 using Microsoft.EntityFrameworkCore;
 
@@ -35,6 +36,50 @@ internal class FetchXmlQueryProvider : IDataverseQueryProvider
         var resultXml = await response.Content.ReadAsStringAsync(cancellationToken);
 
         return EntityMaterializer.Materialize<TEntity>(resultXml, dbContext.Model);
+    }
+
+    public async Task<TResult> ExecuteAggregateAsync<TEntity, TResult>(
+        IQueryable<TEntity> query,
+        CancellationToken cancellationToken = default)
+        where TEntity : class
+    {
+        var dbContext = GetDbContext(query);
+        var entityType = dbContext.Model.FindEntityType(typeof(TEntity))
+            ?? throw new InvalidOperationException($"Entity type {typeof(TEntity).Name} not in model.");
+
+        var entitySet = entityType.GetEntitySetName();
+
+        var aggregateVisitor = new AggregateVisitor();
+        aggregateVisitor.Visit(query.Expression);
+
+        if (aggregateVisitor.AggregateType is null)
+            throw new InvalidOperationException("No aggregate method found in query.");
+
+        var attributeName = aggregateVisitor.PropertyName
+            ?? entityType.FindPrimaryKey()?.Properties[0].GetColumnName()
+            ?? entityType.GetProperties().First().GetColumnName();
+        var alias = aggregateVisitor.Alias!;
+
+        var columnMap = FetchXmlBuilder.BuildColumnToPropertyMapStatic(entityType);
+        var whereVisitor = new WhereVisitor(columnMap);
+        whereVisitor.Visit(query.Expression);
+
+        var builder = new FetchXmlBuilder();
+        var fetchXml = builder.BuildAggregate<TEntity>(null, entitySet, dbContext.Model,
+            attributeName, aggregateVisitor.AggregateType, alias);
+
+        using var httpClient = dbContext.CreateHttpClient();
+        var content = new StringContent(fetchXml, Encoding.UTF8, "application/xml");
+
+        var response = await httpClient.PostAsync(
+            $"{entitySet}?fetchXml={Uri.EscapeDataString(fetchXml)}",
+            content,
+            cancellationToken);
+
+        response.EnsureSuccessStatusCode();
+        var resultXml = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        return EntityMaterializer.ParseAggregateResult<TResult>(resultXml, alias);
     }
 
     private static DataverseDbContext GetDbContext<TEntity>(IQueryable<TEntity> query)

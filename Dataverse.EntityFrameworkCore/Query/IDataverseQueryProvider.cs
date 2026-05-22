@@ -6,4 +6,9 @@ public interface IDataverseQueryProvider
         IQueryable<TEntity> query,
         CancellationToken cancellationToken = default)
         where TEntity : class;
+
+    Task<TResult> ExecuteAggregateAsync<TEntity, TResult>(
+        IQueryable<TEntity> query,
+        CancellationToken cancellationToken = default)
+        where TEntity : class;
 }
