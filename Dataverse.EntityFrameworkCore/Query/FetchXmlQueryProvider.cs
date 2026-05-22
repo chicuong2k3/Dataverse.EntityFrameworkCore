@@ -11,6 +11,11 @@ namespace Dataverse.EntityFrameworkCore.Query;
 
 internal class FetchXmlQueryProvider : IDataverseQueryProvider
 {
+    /// <summary>
+    /// Optional — when set, bypasses the reflection-based context resolution
+    /// in <see cref="GetDbContext{TEntity}"/> and uses this directly.
+    /// </summary>
+    public DataverseDbContext? DbContext { get; set; }
     public async Task<List<TEntity>> ExecuteAsync<TEntity>(
         IQueryable<TEntity> query,
         CancellationToken cancellationToken = default)
@@ -82,8 +87,11 @@ internal class FetchXmlQueryProvider : IDataverseQueryProvider
         return EntityMaterializer.ParseAggregateResult<TResult>(resultXml, alias);
     }
 
-    private static DataverseDbContext GetDbContext<TEntity>(IQueryable<TEntity> query)
+    private DataverseDbContext GetDbContext<TEntity>(IQueryable<TEntity> query)
     {
+        if (DbContext is not null)
+            return DbContext;
+
         var provider = query.Provider;
         var providerType = provider.GetType();
 
